@@ -6,7 +6,11 @@ import mujoco
 
 
 class RobotEnv(gym.Env):
-    def __init__(self, model_path: str = "./Model/scene.xml", goal=(0.3, 0.1, 0.25)):
+    def __init__(
+        self,
+        model_path: str = "./Model/scene.xml",
+        goal: tuple[float, float, float] = (0.3, 0.1, 0.25),
+    ):
         super().__init__()
 
         self.model_path = model_path
@@ -31,6 +35,8 @@ class RobotEnv(gym.Env):
 
         self.goal = np.array(goal, dtype=np.float32)
         self.step_count = 0
+        self.distance_threshold = 0.005
+        self.max_episode_steps = 250
 
         mujoco.mj_forward(self.model, self.data)
 
@@ -49,6 +55,13 @@ class RobotEnv(gym.Env):
         self.data.qvel[:] = 0.0
 
         self.data.ctrl[:] = q
+
+    def _get_joints(self):
+
+        joints = np.rad2deg(
+            [self.data.joint(name).qpos[0] for name in self.joint_names]
+        )
+        return joints
 
     def _get_obs(self):
 
@@ -92,20 +105,51 @@ class RobotEnv(gym.Env):
         for _ in range(self.decimation):
             mujoco.mj_step(self.model, self.data)
 
+        mujoco.mj_forward(self.model, self.data)
+        obs = self._get_obs()
+        self.step_count += 1
+
+        # reward design
+        tcp = self.data.site("tcp").xpos
+        distance = np.linalg.norm(self.goal - tcp)
+        reward = -float(distance)
+
+        terminated = bool(distance < self.distance_threshold)
+        truncated = bool(self.step_count >= self.max_episode_steps)
+
+        info = {
+            "distance": distance,
+            "is_success": terminated,
+        }
+
+        return obs, reward, terminated, truncated, info
+
 
 if __name__ == "__main__":
     env = RobotEnv()
 
     obs, info = env.reset()
-    print("qpos:", np.rad2deg(env.data.qpos))
-    print(
-        "joints", np.rad2deg([env.data.joint(name).qpos[0] for name in env.joint_names])
-    )
-    print("qvel:", env.data.qvel)
-    print("ctrl:", np.rad2deg(env.data.ctrl))
-    print("TCP:", env.data.site("tcp").xpos)
-    print("Time:", env.data.time)
+    action = np.zeros(4, dtype=np.float32)
 
-    print("Observation:", obs)
-    print("Observation shape:", obs.shape)
-    print("Observation valid:", env.observation_space.contains(obs))
+    for i in range(250):
+
+        obs, reward, terminated, truncated, info = env.step(action)
+        if i % 10 == 0 or terminated or truncated:
+
+            j1, j2, j3, j4 = env._get_joints()
+            print("=" * 20)
+            print(
+                f"Step: {i + 1:3d} | "
+                f"Time: {env.data.time:.3f} | "
+                f"Distance: {info['distance']:.4f} | "
+                f"Reward: {reward:.4f} | "
+                f"Terminated: {terminated} | "
+                f"Truncated: {truncated}"
+            )
+            print(f"Joints: {j1:.2f}, {j2:.2f}, {j3:.2f}, {j4:.2f}, | ")
+            print("=" * 20)
+
+        if terminated or truncated:
+            break
+
+    env.close()
