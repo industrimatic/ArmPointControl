@@ -1,0 +1,111 @@
+from typing import Any, SupportsFloat
+
+import gymnasium as gym
+import numpy as np
+import mujoco
+
+
+class RobotEnv(gym.Env):
+    def __init__(self, model_path: str = "./Model/scene.xml", goal=(0.3, 0.1, 0.25)):
+        super().__init__()
+
+        self.model_path = model_path
+        self.model = mujoco.MjModel.from_xml_path(self.model_path)
+        self.data = mujoco.MjData(self.model)
+
+        self.sim_dt = self.model.opt.timestep
+        self.decimation = 20
+        self.policy_dt = self.sim_dt * self.decimation
+
+        self.joint_names = ["J1", "J2", "J3", "J4"]
+
+        self.control_low = self.model.actuator_ctrlrange[:, 0]
+        self.control_high = self.model.actuator_ctrlrange[:, 1]
+
+        self.observation_space = gym.spaces.Box(
+            low=-np.inf, high=np.inf, shape=(14,), dtype=np.float32
+        )
+        self.action_space = gym.spaces.Box(
+            low=-1.0, high=1.0, shape=(4,), dtype=np.float32
+        )
+
+        self.goal = np.array(goal, dtype=np.float32)
+        self.step_count = 0
+
+        mujoco.mj_forward(self.model, self.data)
+
+    def _set_joints(self, q):
+
+        q1, q2, q3, q4 = q
+
+        for name, angle in zip(self.joint_names, q):
+            self.data.joint(name).qpos[0] = angle
+
+        self.data.joint("elbow").qpos[0] = q3 - q2
+        self.data.joint("level").qpos[0] = -q3
+        self.data.joint("rear_shoulder").qpos[0] = q2
+        self.data.joint("rear_level").qpos[0] = -q2
+
+        self.data.qvel[:] = 0.0
+
+        self.data.ctrl[:] = q
+
+    def _get_obs(self):
+
+        arm_angles = np.array(
+            [self.data.joint(name).qpos[0] for name in self.joint_names]
+        )
+        arm_speeds = np.array(
+            [self.data.joint(name).qvel[0] for name in self.joint_names]
+        )
+        tcp = self.data.site("tcp").xpos.copy()
+        delta = self.goal - tcp
+
+        return np.concatenate([arm_angles, arm_speeds, tcp, delta]).astype(np.float32)
+
+    def _action_to_ctrl(self, action):
+
+        # action be like [0,0,0,0]
+        action = np.clip(action, -1, 1)
+
+        return self.control_low + (action + 1.0) / 2.0 * (
+            self.control_high - self.control_low
+        )
+
+    def reset(self, *, seed=None, options=None):
+
+        super().reset(seed=seed)
+        mujoco.mj_resetData(self.model, self.data)
+        self.step_count = 0
+
+        q_init = np.deg2rad([30, 20, 10, 0])
+        self._set_joints(q_init)
+
+        mujoco.mj_forward(self.model, self.data)
+        return self._get_obs(), {}
+
+    def step(self, action):
+
+        ctrl = self._action_to_ctrl(action)
+        self.data.ctrl[:] = ctrl
+
+        for _ in range(self.decimation):
+            mujoco.mj_step(self.model, self.data)
+
+
+if __name__ == "__main__":
+    env = RobotEnv()
+
+    obs, info = env.reset()
+    print("qpos:", np.rad2deg(env.data.qpos))
+    print(
+        "joints", np.rad2deg([env.data.joint(name).qpos[0] for name in env.joint_names])
+    )
+    print("qvel:", env.data.qvel)
+    print("ctrl:", np.rad2deg(env.data.ctrl))
+    print("TCP:", env.data.site("tcp").xpos)
+    print("Time:", env.data.time)
+
+    print("Observation:", obs)
+    print("Observation shape:", obs.shape)
+    print("Observation valid:", env.observation_space.contains(obs))
