@@ -1,5 +1,3 @@
-from typing import Any, SupportsFloat
-
 import gymnasium as gym
 import numpy as np
 import mujoco
