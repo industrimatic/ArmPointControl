@@ -40,6 +40,7 @@ class RobotEnv(gym.Env):
 
     def _set_joints(self, q):
 
+        # q: np类型,弧度
         q1, q2, q3, q4 = q
 
         for name, angle in zip(self.joint_names, q):
@@ -73,6 +74,10 @@ class RobotEnv(gym.Env):
         delta = self.goal - tcp
 
         return np.concatenate([arm_angles, arm_speeds, tcp, delta]).astype(np.float32)
+
+    def _get_tcp(self):
+        tcp = self.data.site("tcp").xpos.copy()
+        return tcp
 
     def _action_to_ctrl(self, action):
 
@@ -128,6 +133,8 @@ if __name__ == "__main__":
 
     obs, info = env.reset()
     action = np.zeros(4, dtype=np.float32)
+
+    print(env._get_tcp())
 
     for i in range(250):
 
