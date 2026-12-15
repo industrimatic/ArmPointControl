@@ -3,3 +3,6 @@ __pycache__
 test
 logs
 class*.py
+unuse
+eval_logs
+tmux_log.txt

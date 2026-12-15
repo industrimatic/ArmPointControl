@@ -8,6 +8,8 @@ class RobotEnv(gym.Env):
         self,
         model_path: str = "./Model/scene.xml",
         goal: tuple[float, float, float] = (0.3, 0.1, 0.25),
+        threshold: float = 0.002,
+        terminate_on_success: bool = True,
     ):
         super().__init__()
 
@@ -33,8 +35,10 @@ class RobotEnv(gym.Env):
 
         self.goal = np.array(goal, dtype=np.float32)
         self.step_count = 0
-        self.distance_threshold = 0.005
+        self.distance_threshold = threshold  # unit: m
         self.max_episode_steps = 250
+        self.max_delta = np.deg2rad(5)  # unit: degree
+        self.terminate_on_success = terminate_on_success
 
         mujoco.mj_forward(self.model, self.data)
 
@@ -56,17 +60,39 @@ class RobotEnv(gym.Env):
         self.data.ctrl[:] = q
 
     def _get_joints(self):
+        # 返回弧度
 
-        joints = np.rad2deg(
-            [self.data.joint(name).qpos[0] for name in self.joint_names]
-        )
+        joints = np.array([self.data.joint(name).qpos[0] for name in self.joint_names])
+        return joints
+
+    def _sample_joints(self):
+
+        elbow_limit = np.deg2rad(60)
+
+        while True:
+
+            joints = self.np_random.uniform(
+                low=self.control_low, high=self.control_high
+            )
+            q1, q2, q3, q4 = joints
+            elbow = q3 - q2
+
+            if abs(elbow) <= elbow_limit:
+                break
+
+        p = self.np_random.random()
+
+        if p < 0.1:
+            joints[0] = self.np_random.uniform(np.deg2rad(-160), np.deg2rad(-140))
+
+        elif p < 0.2:
+            joints[0] = self.np_random.uniform(np.deg2rad(140), np.deg2rad(160))
+
         return joints
 
     def _get_obs(self):
 
-        arm_angles = np.array(
-            [self.data.joint(name).qpos[0] for name in self.joint_names]
-        )
+        arm_angles = self._get_joints()
         arm_speeds = np.array(
             [self.data.joint(name).qvel[0] for name in self.joint_names]
         )
@@ -82,11 +108,15 @@ class RobotEnv(gym.Env):
     def _action_to_ctrl(self, action):
 
         # action be like [0,0,0,0]
-        action = np.clip(action, -1, 1)
+        action = np.clip(action, -1.0, 1.0)
 
-        return self.control_low + (action + 1.0) / 2.0 * (
-            self.control_high - self.control_low
-        )
+        current_joints = self._get_joints()
+        delta = action * self.max_delta
+
+        ctrl = current_joints + delta
+        ctrl = np.clip(ctrl, self.control_low, self.control_high)
+
+        return ctrl
 
     def reset(self, *, seed=None, options=None):
 
@@ -94,11 +124,31 @@ class RobotEnv(gym.Env):
         mujoco.mj_resetData(self.model, self.data)
         self.step_count = 0
 
-        q_init = np.deg2rad([30, 20, 10, 0])
+        goal_low = np.array([0.25, -0.10, 0.040])
+        goal_high = np.array([0.35, 0.10, 0.380])
+
+        self.goal = self.np_random.uniform(
+            low=goal_low,
+            high=goal_high,
+        ).astype(np.float32)
+
+        self.model.site("goal").pos[:] = self.goal
+        self.model.site("goal").size[0] = self.distance_threshold
+
+        q_init = self._sample_joints()
         self._set_joints(q_init)
 
         mujoco.mj_forward(self.model, self.data)
         return self._get_obs(), {}
+
+    def _get_reward(self, distance: float) -> float:
+        k = 100
+
+        reward_linear = -distance
+        reward_exp = np.exp(-k * distance) - 1
+
+        reward = reward_exp + reward_linear
+        return reward
 
     def step(self, action):
 
@@ -115,14 +165,16 @@ class RobotEnv(gym.Env):
         # reward design
         tcp = self.data.site("tcp").xpos
         distance = np.linalg.norm(self.goal - tcp)
-        reward = -float(distance)
+        reward = self._get_reward(distance)
 
-        terminated = bool(distance < self.distance_threshold)
+        in_range = bool(distance < self.distance_threshold)
+
+        terminated = in_range and self.terminate_on_success
         truncated = bool(self.step_count >= self.max_episode_steps)
 
         info = {
             "distance": distance,
-            "is_success": terminated,
+            "is_success": in_range,
         }
 
         return obs, reward, terminated, truncated, info
@@ -132,29 +184,12 @@ if __name__ == "__main__":
     env = RobotEnv()
 
     obs, info = env.reset()
-    action = np.zeros(4, dtype=np.float32)
+    action = np.array([1, -1, 0.5, 0])
 
-    print(env._get_tcp())
+    joints = env._get_joints()
+    ctrl = env._action_to_ctrl(action)
 
-    for i in range(250):
-
-        obs, reward, terminated, truncated, info = env.step(action)
-        if i % 10 == 0 or terminated or truncated:
-
-            j1, j2, j3, j4 = env._get_joints()
-            print("=" * 20)
-            print(
-                f"Step: {i + 1:3d} | "
-                f"Time: {env.data.time:.3f} | "
-                f"Distance: {info['distance']:.4f} | "
-                f"Reward: {reward:.4f} | "
-                f"Terminated: {terminated} | "
-                f"Truncated: {truncated}"
-            )
-            print(f"Joints: {j1:.2f}, {j2:.2f}, {j3:.2f}, {j4:.2f}, | ")
-            print("=" * 20)
-
-        if terminated or truncated:
-            break
+    print("Joints:", np.rad2deg(joints))
+    print("Ctrl:", np.rad2deg(ctrl))
 
     env.close()
