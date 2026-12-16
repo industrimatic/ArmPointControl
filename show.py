@@ -4,13 +4,16 @@ import mujoco.viewer
 
 from stable_baselines3 import PPO
 from robot_env import RobotEnv
+from blocked_robot_env import BlockedRobotEnv
 
-weight_path = "./weights/reach_hold_v1/best_success_model.zip"
+# weight_path = "./weights/reach_hold_v1/best_success_model.zip"
+weight_path = "./weights/blocked_v1/best_success_model.zip"
 episode_num = 100
 
 if __name__ == "__main__":
 
-    env = RobotEnv(terminate_on_success=True)
+    # env = RobotEnv(terminate_on_success=True)
+    env = BlockedRobotEnv()
     model = PPO.load(weight_path, device="cpu")
 
     with mujoco.viewer.launch_passive(env.model, env.data) as viewer:

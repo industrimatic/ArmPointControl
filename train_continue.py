@@ -3,15 +3,18 @@ from stable_baselines3.common.callbacks import EvalCallback
 from stable_baselines3.common.monitor import Monitor
 
 from robot_env import RobotEnv
+from blocked_robot_env import BlockedRobotEnv
 from callbacks import BestSuccessCallback
 
 if __name__ == "__main__":
 
-    env = RobotEnv(terminate_on_success=False)
-    eval_env = Monitor(RobotEnv(terminate_on_success=False))
+    # env = RobotEnv(terminate_on_success=False)
+    # eval_env = Monitor(RobotEnv(terminate_on_success=False))
+    env = BlockedRobotEnv(terminate_on_success=False)
+    eval_env = Monitor(BlockedRobotEnv(terminate_on_success=False))
 
-    experiment_name = "reach_hold_v1"
-    load_weight_path = "./weights/resized_lr3e5/best_success_model.zip"
+    experiment_name = "blocked_v1"
+    load_weight_path = "./weights/reach_hold_v1/best_success_model.zip"
 
     success_callback = BestSuccessCallback(
         save_path=f"./weights/{experiment_name}/",

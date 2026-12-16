@@ -5,12 +5,15 @@ import numpy as np
 
 from stable_baselines3 import PPO
 from robot_env import RobotEnv
+from blocked_robot_env import BlockedRobotEnv
 
-weight_path = "./weights/resized_lr3e5/best_success_model.zip"
+# weight_path = "./weights/resized_lr3e5/best_success_model.zip"
+weight_path = "./weights/blocked_v1/best_success_model.zip"
 
 if __name__ == "__main__":
 
-    env = RobotEnv()
+    # env = RobotEnv()
+    env = BlockedRobotEnv()
 
     model = PPO.load(weight_path, device="cpu")
 

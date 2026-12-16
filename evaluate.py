@@ -2,19 +2,22 @@ import numpy as np
 
 from stable_baselines3 import PPO
 from robot_env import RobotEnv
+from blocked_robot_env import BlockedRobotEnv
 
 if __name__ == "__main__":
 
-    env = RobotEnv(threshold=0.002)
+    # env = RobotEnv(threshold=0.002)
+    env = BlockedRobotEnv()
 
-    PATH = "./weights/resized_lr3e5/best_success_model.zip"
+    # PATH = "./weights/resized_lr3e5/best_success_model.zip"
+    PATH = "./weights/blocked_v1/best_success_model.zip"
 
     model = PPO.load(
         PATH,
         device="cpu",
     )
 
-    episodes = 100
+    episodes = 1000
 
     success_count = 0
     min_distances = []
