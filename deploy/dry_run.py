@@ -15,7 +15,7 @@ if __name__ == "__main__":
 
     obs = env._get_obs()
     action, _ = model.predict(obs, deterministic=True)
-    current_joints = env._get_joints()
+    current_joints = obs[:4]
     delta = action * env.max_delta
     target_joints = current_joints + delta
     distance = np.linalg.norm(obs[11:14])
