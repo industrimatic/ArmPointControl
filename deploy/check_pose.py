@@ -7,7 +7,7 @@ from mg400_api.MG400 import MG400_api
 
 def check_pose(env: BlockedRobotEnv, arm: MG400_api):
 
-    real_angles = np.array(arm.get_angles())
+    real_angles = np.array(arm.get_angles())[:4]
     real_joints = np.deg2rad(real_angles)
     real_tcp = np.array(arm.get_pos()[:3])
 
@@ -32,6 +32,8 @@ def check_pose(env: BlockedRobotEnv, arm: MG400_api):
 if __name__ == "__main__":
     blocked_env = BlockedRobotEnv()
     arm = MG400_api()
+    arm.enable()
+    arm.move_by_angles(0, 0, 0, 0)
     try:
         check_pose(blocked_env, arm)
 

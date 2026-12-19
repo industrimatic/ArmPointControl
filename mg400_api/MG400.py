@@ -83,6 +83,8 @@ class MG400_api:
 if __name__ == "__main__":
     arm = MG400_api()
     arm.enable()
+
+    arm.move_by_angles(0, 0, 0, 0)
     print("当前位姿:", arm.get_pos())
     print("当前关节:", arm.get_angles())
     arm.close()
