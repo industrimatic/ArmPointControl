@@ -5,13 +5,33 @@ class MG400_api:
     def __init__(self, ip: str = "192.168.1.6") -> None:
         self.dashboard = dobot_api.DobotApiDashboard(ip, 29999)
         self.move = dobot_api.DobotApiMove(ip, 30003)
+        self.dashboard.socket_dobot.settimeout(3.0)
+        self.move.socket_dobot.settimeout(15.0)
+
+    def _check_reply(self, reply, command: str) -> str:
+
+        if not isinstance(reply, str):
+            raise RuntimeError(f"{command} 通信异常")
+
+        reply = reply.strip()
+
+        if not reply.startswith("0,"):
+            raise RuntimeError(f"{command} failed: {reply}")
+
+        if not reply.endswith(";"):
+            raise RuntimeError(f"{command} 回包不完整: {reply}")
+
+        return reply
 
     # ---------------- 开关 ----------------
 
     def enable(self, speed_ratio: int = 30) -> None:
         """使能机器人（松抱闸上电），并设置全局速度比例（1~100）。"""
-        self.dashboard.EnableRobot()
-        self.dashboard.SpeedFactor(speed_ratio)
+        reply = self.dashboard.EnableRobot()
+        self._check_reply(reply, "EnableRobot")
+
+        reply = self.dashboard.SpeedFactor(speed_ratio)
+        self._check_reply(reply, "SpeedFactor")
 
     def close(self) -> None:
         """断开控制口和运动口。"""
@@ -23,22 +43,24 @@ class MG400_api:
     def get_pos(self) -> list:
         """读末端位姿 [x, y, z, r]，单位 mm / 度。"""
         # replay 长这样：'0,{284.458592,1.639760,115.044479,0.330278},GetPose();'
-        replay = self.dashboard.GetPose()
+        reply = self.dashboard.GetPose()
+        reply = self._check_reply(reply, "GetPose")
 
-        start = replay.index("{") + 1
-        end = replay.index("}")
-        context = replay[start:end]
+        start = reply.index("{") + 1
+        end = reply.index("}")
+        context = reply[start:end]
 
         return [float(val) for val in context.split(",")]
 
     def get_angles(self) -> list:
         """读四个关节角 [j1, j2, j3, j4]，单位度。"""
         # replay 长这样：'0,{284.458592,1.639760,115.044479,0.330278},GetPose();'
-        replay = self.dashboard.GetAngle()
+        reply = self.dashboard.GetAngle()
+        reply = self._check_reply(reply, "GetAngle")
 
-        start = replay.index("{") + 1
-        end = replay.index("}")
-        context = replay[start:end]
+        start = reply.index("{") + 1
+        end = reply.index("}")
+        context = reply[start:end]
 
         return [float(val) for val in context.split(",")]
 
@@ -72,8 +94,11 @@ class MG400_api:
 
     def move_by_angles(self, j1: float, j2: float, j3: float, j4: float) -> None:
         """让四个关节转到指定角度（度），并阻塞到到位为止。"""
-        self.move.JointMovJ(j1, j2, j3, j4)
-        self.move.Sync()
+        reply = self.move.JointMovJ(j1, j2, j3, j4)
+        self._check_reply(reply, "JointMovJ")
+
+        reply = self.move.Sync()
+        self._check_reply(reply, "Sync")
 
     def reset_pos(self) -> None:
         """回到零位：四个关节角全部归零。"""
