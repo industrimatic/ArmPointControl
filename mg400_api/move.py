@@ -4,6 +4,6 @@ arm = MG400_api()
 
 arm.enable()
 
-arm.move_by_angles(-30, 0, 0, 0)
+arm.move_by_angles(0, 0, 0, 0)
 
 arm.close()

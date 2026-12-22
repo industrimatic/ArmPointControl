@@ -10,7 +10,7 @@ class RealRobotEnv:
         self.max_delta = np.deg2rad(5)
         self.distance_threshold = 0.002
 
-        self.control_low = np.deg2rad([-30, -25, -25, -360])
+        self.control_low = np.deg2rad([-90, -25, -25, -360])
         self.control_high = np.deg2rad([0, 85, 105, 360])
         self.elbow_limit = np.deg2rad(60)
 

@@ -1,4 +1,5 @@
 import numpy as np
+import manyterm
 
 from stable_baselines3 import PPO
 from deploy.real_env import RealRobotEnv
@@ -6,8 +7,14 @@ from mg400_api.MG400 import MG400_api
 
 if __name__ == "__main__":
 
+    term1 = manyterm.Terminal()
+
+    goal_low = np.array([0.25, 0.0, 0.040])
+    goal_high = np.array([0.35, -0.20, 0.380])
+    goal = np.random.uniform(low=goal_low, high=goal_high)
+    # goal = [0.3, -0.2, 0.25]
+
     max_step = 300
-    goal = [0.3, -0.05, 0.25]
     weight_path = "./weights/blocked_v1/best_success_model.zip"
     model = PPO.load(weight_path)
 
@@ -29,7 +36,7 @@ if __name__ == "__main__":
 
             obs, next_distance, success = env.step(action, current_joints)
 
-            print(
+            term1.print(
                 f"Step: {step:03d} | Distance: {next_distance*1000:.3f} mm | Success: {success}"
             )
 
